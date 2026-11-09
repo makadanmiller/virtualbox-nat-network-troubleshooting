@@ -1,11 +1,6 @@
 
 <div align="center">
-
-# VirtualBox NAT Network
-### Configuration & Troubleshooting
-
-**Linux Networking | Virtualization | Root-Cause Analysis**
-
+<img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png />
 </div>
 
 ---
