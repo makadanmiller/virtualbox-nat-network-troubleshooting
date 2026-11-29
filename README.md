@@ -2,7 +2,6 @@
 <div align="center">
 <img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png/>
 </div>
-VirtualBox NAT Network Configuration & Troubleshooting
 
 ## Project Overview
 
