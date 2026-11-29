@@ -2,55 +2,7 @@
 <div align="center">
 <img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png/>
 </div>
-
----
-
-## Project Overview
-
-Designed and troubleshot a private NAT Network
-in Oracle VirtualBox using Kali Linux and a
-legacy Linux server.
-
-### Key Results
-
-| Test | Result |
-|---|---|
-| DHCP addressing | PASS |
-| NAT gateway | PASS |
-| Internet connectivity | PASS |
-| DNS resolution | PASS |
-| VM-to-VM communication | PASS |
-
-## Network Architecture
-
-## Original Problem
-
-Kali Linux received `10.0.2.15/24` instead
-of an address within `10.11.12.0/24`.
-
-## Investigation
-
-DHCP lease analysis revealed a mismatch
-between the server's address pool and
-the configured NAT Network subnet.
-
-## Resolution
-
-Corrected the DHCP pool and resolved a
-VirtualBox NAT/DHCP service startup conflict.
-
-## Verification
-
-![Connectivity Tests](screenshots/09-connectivity-verification.png)
-
-## Lessons Learned
-
-Network issues inside a VM may originate
-from the hypervisor's networking services,
-not necessarily the guest operating system.
-
-
-# VirtualBox NAT Network Configuration & Troubleshooting
+VirtualBox NAT Network Configuration & Troubleshooting
 
 ## Project Overview
 
@@ -241,6 +193,16 @@ ping -c 4 10.11.12.5
 - 4 packets received
 - 0% packet loss
 - Average latency: 3.721
+
+## Key Results
+
+| Test | Result |
+|---|---|
+| DHCP addressing | PASS |
+| NAT gateway | PASS |
+| Internet connectivity | PASS |
+| DNS resolution | PASS |
+| VM-to-VM communication | PASS |
 
 ## Root Cause Analysis
 
