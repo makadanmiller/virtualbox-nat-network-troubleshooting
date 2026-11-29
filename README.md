@@ -19,7 +19,7 @@ legacy Linux server.
 | NAT gateway | PASS |
 | Internet connectivity | PASS |
 | DNS resolution | PASS |
-| VM-to-VM communication | Pending verification |
+| VM-to-VM communication | PASS |
 
 ## Network Architecture
 
