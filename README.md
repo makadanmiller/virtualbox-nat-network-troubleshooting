@@ -1,6 +1,6 @@
 
 <div align="center">
-<img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png />
+<img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png/>
 </div>
 
 ---
