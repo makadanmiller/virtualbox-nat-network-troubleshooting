@@ -1,17 +1,40 @@
-
+<!-- ____________________________________________________________________________________________________________________BANNER___________________________________________________________________________________________________________________ -->
 <div align="center">
 <img src=https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VB%20NAT%20Infographic.png/>
 </div>
 
-## Project Overview
+**A hands-on Linux networking case study: DHCP, NAT, gateway connectivity, and root-cause analysis**
 
-Designed, configured, and troubleshot a private virtual network using Oracle VirtualBox 7.1.4 to connect Kali Linux and a legacy Linux server.
+<!-- ________________________________________________________________________________________________________________________________PROEJECT OVERVIEW_______________________________________________________________________________________________________ -->
 
-The objective was to establish private VM-to-VM connectivity with outbound internet access while maintaining separation from direct inbound connections on the physical network.
+## Executive Summary
 
-The implementation required troubleshooting two related issues: an incorrect DHCP address pool and a VirtualBox NAT Network startup conflict.
+I designed and configured a private **VirtualBox NAT Network** connecting **Kali Linux** and a **Legacy Linux Server**. The goal was to allow the virtual machines to communicate on a dedicated subnet while retaining outbound internet access for updates and security tools.
 
-## Environment
+<br>
+
+During implementation, I identified and resolved **two distinct failures**:
+<br>
+1. **DHCP subnet mismatch:** Kali received `10.0.2.15/24` even though the NAT Network was configured for `10.11.12.0/24`.
+2. **NAT Network startup conflict:** After the DHCP address pool was corrected, Kali could not reach the virtual gateway because the NAT service was not successfully starting alongside an already-running DHCP server.
+
+I investigated the problems using Linux IP and routing tools, NetworkManager, VBoxManage, and Windows PowerShell. After targeted corrections, **all five documented tests passed**, including Kali-to-Legacy-Server connectivity, with **0% packet loss**.
+
+<!-- __________________________________________________________________________________________________________________________RESULTS AT A GLANCE_____________________________________________________________________________________________________________ -->
+
+## Results at a Glance
+
+| Test | Result |
+|---|---|
+| DHCP addressing | PASS |
+| NAT gateway | PASS |
+| Internet connectivity | PASS |
+| DNS resolution | PASS |
+| VM-to-VM communication | PASS |
+
+<!-- ___________________________________________________________________________________________________________________________ENVIRONMENT____________________________________________________________________________________________________________ -->
+
+## Lab Architecture
 
 | Component | Configuration |
 |---|---|
@@ -26,68 +49,60 @@ The implementation required troubleshooting two related issues: an incorrect DHC
 | DHCP server | 10.11.12.3 |
 | DHCP pool | 10.11.12.4–10.11.12.254 |
 | Kali assigned IP | 10.11.12.4 |
+    
+<!-- __________________________________________________________________________________________________________________________INCIDENT #1_____________________________________________________________________________________________________________ -->
 
-## Original Problem
-**First problem: inconsistent configuration**
-- 10.0.2.15 is commonly assigned by VirtualBox's standard NAT mode.
-- 10.11.12.1 is the gateway for the newly configured NAT Network.
-- The Kali machine appears to have retained an address associated with the old network while its routing information references the new network.
+## Incident 1: DHCP Subnet Mismatch
+
+**Symptom:**
+Kali receives 10.0.2.15 instead of 10.11.12.x.
+The Kali machine appears to have retained an address associated with the old network while its routing information references the new network.
 The likely causes are a stale DHCP lease, an old IP configuration, or changes to VirtualBox's adapter that have not fully taken effect.
 <br><br>
 
-**Kali Linux received IP address `10.0.2.15/24` despite being connected to a NAT Network configured with the `10.11.12.0/24` subnet.**
+Kali Linux received IP address `10.0.2.15/24` despite being connected to a NAT Network configured with the `10.11.12.0/24` subnet.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/OVBNATConf.png" alt="App Screenshot" width="75%"/>
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VMKaliNAT.png" alt="App Screenshot" width="75%"/>
 </div>
 <br><br>
 
-**Its routing table showed a default gateway of `10.11.12.1`, creating an inconsistent network configuration.**
+Its routing table showed a default gateway of `10.11.12.1`, creating an inconsistent network configuration.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLI.png" alt="App Screenshot" width="75%"/> 
 </div>
 <br><br><br>
 
-**Second problem: the NAT gateway was unreachable, preventing internet connectivity.**
-- Running ip neigh showed the gateway IP in a FAILED state, indicating that Kali could not resolve the gateway's MAC address.
-- Because the VirtualBox NAT gateway was unreachable, no traffic could pass between the VM and the internet.
-- This suggested a problem with the VirtualBox NAT Network service or its configuration on the Windows host.
-<div align="left">
-<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLIneigh.png" alt="App Screenshot" width="75%"/> 
-</div>
+### Investigation
+I checked Kali's interface, routes, active NetworkManager connection, and DHCP lease:
 
-## Investigation
-
-### Phase 1: DHCP Addressing
-
-Inspected Kali Linux using:
 ```bash
-ip -4 addr show eth0
-ip route
-nmcli connection show --active
+ip -4 addr show eth0                   # Check the assigned IPv4 address
+ip route                               # Inspect the default gateway and routes
+nmcli connection show --active         # Find the active NetworkManager profile
+nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway connection show "Wired connection 1"
 ```
+
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLInmcli.png" alt="App Screenshot" width="75%"/> 
 </div>
 <br>
 
-```bash
-nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway connection show "Wired connection 1"
-```
+The connection was set to `ipv4.method: auto`, meaning it requested an address via DHCP rather than using a manually configured static address. The lease data identified:
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLInmclif.png" alt="App Screenshot" width="75%"/> 
 </div>
-The NetworkManager connection was configured for automatic IPv4 addressing.
+<br>
 
 The DHCP lease showed:
-
 - DHCP server: `10.0.2.3`
 - Client address: `10.0.2.15`
 - Advertised gateway: `10.11.12.1`
+<br>
 
-Using VBoxManage on the Windows host, I found that the DHCP server was configured with a `10.0.2.x` address pool that didn't match the NAT Network subnet.
+I then inspected the NAT Network and DHCP server from **Windows PowerShell**:
 ```powershell
-& "C:\Program Files\Oracle|VirtualBox\VBoxManage.exe" natnetwork list
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" natnetwork list
 ```
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBM.png" alt="App Screenshot" width="75%"/> 
@@ -95,40 +110,18 @@ Using VBoxManage on the Windows host, I found that the DHCP server was configure
 <br>
 
 ```powershell
-& "C:\Program Files\Oracle|VirtualBox\VBoxManage.exe" list dhcpservers
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" list dhcpservers
 ```
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsBMList.png" alt="App Screenshot" width="75%"/> 
 </div>
 <br><br>
 
-### Phase 2: Gateway Connectivity
+**Root cause**: The host-side VirtualBox DHCP server was configured for the wrong subnet. The guest's DHCP client was operating automatically, but the DHCP service supplied an incompatible address.
 
-After correcting DHCP, Kali successfully received `10.11.12.4/24`, but internet connectivity continued to fail.
+### Correction
 
-I tested the gateway:
-
-```bash
-ping -c 4 10.11.12.1
-ip neigh show dev eth0
-```
-The neighbor table reported:
-
-```text
-10.11.12.1 FAILED
-```
-This indicated that Kali could not resolve the gateway's MAC address.
-
-Verify the NAT process
-<div align="left">
-<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBMstop.png" alt="App Screenshot" width="75%"/> 
-</div>
-
-## Resolution
-
-### Fix 1: Correct DHCP Configuration
-
-Updated the DHCP server to use the intended subnet.
+I updated the **existing** DHCP server to match the NAT Network:
 
 ```powershell
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" dhcpserver modify --network=MakadaNatNet --server-ip=10.11.12.3 --netmask=255.255.255.0 --lower-ip=10.11.12.4 --upper-ip=10.11.12.254 --enable
@@ -145,31 +138,55 @@ Restart the DHCP server
 ```powershell
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" dhcpserver restart --network=MakadaNatNet
 ```
-After reconnecting the Kali network interface, DHCP assigned the correct IP address:
-
-`10.11.12.4/24`
+I reactivated Kali's NetworkManager profile to request updated settings: `10.11.12.4/24`
 
 **Results:**
+Kali received 10.11.12.4/24 via DHCP. Addressing was now correct, but connectivity to the NAT gateway still failed. This led to a second separate investigation.
 <div align="left">
-<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Kaliresults.png" alt="App Screenshot" width="75%"/> 
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Kaliresults2.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br><br>
+<!-- _______________________________________________________________________________________________________________________________INCIDENT #2________________________________________________________________________________________________________ -->
+
+## Incident 2: NAT service conflict
+After DHCP was corrected, Kali had `10.11.12.4/24` and a route through `10.11.12.1`, but it still could not reach the gateway or the internet.
+
+### INVESTIGATION
+I tested the gateway:
+
+Running ip neigh showed the gateway IP in a FAILED state, indicating that Kali could not resolve the gateway's MAC address.
+```bash
+ping -c 4 10.11.12.1
+ip neigh show dev eth0
+```
+The neighbor table reported:
+
+```text
+10.11.12.1 FAILED
+```
+This indicated that Kali could not resolve the gateway's MAC address. 
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLIneigh.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br>
+
+Verify the NAT process
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBMstop.png" alt="App Screenshot" width="75%"/> 
 </div>
 
-### Fix 2: Resolve the NAT Network Startup Conflict
-
-Stopped the existing VirtualBox DHCP server process through VBoxManage:
-
+### Correction
+I stopped the DHCP service associated with the NAT Network, then started the NAT Network:
 ```powershell
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" dhcpserver stop --network "MakadaNatNet"
 ```
 
 Started the NAT Network:
-
 ```powershell
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" natnetwork start --netname "MakadaNatNet"
 ```
 
 Verified running VirtualBox networking processes:
-
 ```powershell
 Get-Process -Name VBoxNetNAT,VBoxNetDHCP -ErrorAction SilentlyContinue
 ```
@@ -177,13 +194,17 @@ Get-Process -Name VBoxNetNAT,VBoxNetDHCP -ErrorAction SilentlyContinue
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLI.png" alt="App Screenshot" width="75%"/> 
 </div>
 The NAT and DHCP processes were running following the corrective actions.
-<br><br>
+<br>
 
-**Results:**
+**Root cause:** VirtualBox reported an already-running DHCP server when the NAT Network was started. The resulting startup failure left the guest without a reachable virtual gateway. <br>
+
+**Results**
+PowerShell displayed running VBoxNetNAT and VBoxNetDHCP processes. Subsequent tests from Kali confirmed gateway reachability, external connectivity, and DNS resolution.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Windowsdhcpserverresults.png" alt="App Screenshot" width="75%"/> 
-</div>
+</div> 
 
+<!-- _____________________________________________________________________________________________________________________RESULTS__________________________________________________________________________________________________________________ -->
 ## Verification
 
 ### Test 1: IP Address Assignment
@@ -248,15 +269,7 @@ ping -c 4 10.11.12.5
 - 0% packet loss
 - Average latency: 3.721
 
-## Key Results
-
-| Test | Result |
-|---|---|
-| DHCP addressing | PASS |
-| NAT gateway | PASS |
-| Internet connectivity | PASS |
-| DNS resolution | PASS |
-| VM-to-VM communication | PASS |
+<!-- _______________________________________________________________________________________________________________ROOT CAUSE ANALYSIS________________________________________________________________________________________________________________________ -->
 
 ## Root Cause Analysis
 
@@ -274,35 +287,24 @@ The NAT Network could not start because VirtualBox detected an already-running D
 
 Stopping the DHCP server through VBoxManage and starting the NAT Network resolved the service conflict.
 
+<!-- _____________________________________________________________________________________________________________________SECURITY CONSIDERATION__________________________________________________________________________________________________________________ -->
+
 ## Security Considerations
 
-- Implemented a dedicated RFC 1918 private subnet.
-- Used NAT Network instead of Bridged Networking to limit direct inbound access from the physical network.
-- Configured DHCP for centralized private address allocation.
-- Avoided unnecessary inbound port-forwarding rules.
-- Kept the virtual lab separate from direct physical-LAN exposure.
+- **Private addressing**: Both guests use addresses from an RFC 1918 subnet, 10.11.12.0/24.
+- **Reduced direct exposure**: NAT Network was used rather than Bridged Networking, avoiding direct placement on the physical LAN.
+- **No unnecessary inbound mapping**: The documented configuration did not require port forwarding.
+- **Important limitation**: NAT Network is not an air-gapped environment. The VMs can communicate with each other and make outbound connections; more restrictive labs require firewall and egress controls.
 
-NAT networking does not provide complete isolation. Additional firewall and egress controls would be necessary for a more restrictive environment.
+<!-- ___________________________________________________________________________________________________________SKILLS DEMONSTRATED____________________________________________________________________________________________________________________________ -->
 
 ## Skills Demonstrated
 
-- Virtual network design and implementation
-- Linux network troubleshooting
-- TCP/IP addressing and subnetting
-- DHCP server administration
-- Routing and gateway analysis
-- ARP/neighbor-resolution troubleshooting
-- Oracle VirtualBox and VBoxManage
-- Windows PowerShell
-- Service conflict investigation
-- Root-cause analysis and technical documentation
+`VirtualBox` · `Linux Networking` · `DHCP` · `IPv4/Subnetting` · `Routing` · `ARP/Neighbor Discovery` · `NetworkManager` · `Windows PowerShell` · `VBoxManage` · `Root-Cause Analysis` · `Technical Documentation`
 
-## Key Takeaways
+<!-- _______________________________________________________________________________________________________________KEY TAKEAWAYS________________________________________________________________________________________________________________________ -->
 
-This lab demonstrated the importance of troubleshooting networking problems across multiple layers.
+## Conclusion
+I corrected the DHCP address pool, resolved the VirtualBox NAT/DHCP service startup conflict, and restored gateway, internet, and DNS connectivity. The final lab also demonstrated successful communication from Kali Linux (`10.11.12.4`) to the Legacy Linux Server (`10.11.12.5`).
 
-An initially incorrect IP address was traced to the VirtualBox DHCP server rather than a manually configured Kali Linux address.
-
-Correcting DHCP revealed a separate NAT service failure, requiring further investigation of gateway connectivity, process status, and service startup errors.
-
-Using a systematic troubleshooting approach enabled the identification and resolution of both problems, restoring private network addressing, gateway connectivity, DNS resolution, and outbound internet access.
+The project illustrates a reproducible troubleshooting workflow: **observe the symptom** → **inspect the evidence** → **identify the fault** → **apply a targeted correction** → **verify the result**.
