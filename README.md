@@ -49,6 +49,7 @@ I investigated the problems using Linux IP and routing tools, NetworkManager, VB
 | DHCP server | 10.11.12.3 |
 | DHCP pool | 10.11.12.4–10.11.12.254 |
 | Kali assigned IP | 10.11.12.4 |
+
     
 <!-- __________________________________________________________________________________________________________________________INCIDENT #1_____________________________________________________________________________________________________________ -->
 
@@ -58,20 +59,20 @@ I investigated the problems using Linux IP and routing tools, NetworkManager, VB
 Kali receives 10.0.2.15 instead of 10.11.12.x.
 The Kali machine appears to have retained an address associated with the old network while its routing information references the new network.
 The likely causes are a stale DHCP lease, an old IP configuration, or changes to VirtualBox's adapter that have not fully taken effect.
-<br><br>
+<br>
 
 Kali Linux received IP address `10.0.2.15/24` despite being connected to a NAT Network configured with the `10.11.12.0/24` subnet.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/OVBNATConf.png" alt="App Screenshot" width="75%"/>
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VMKaliNAT.png" alt="App Screenshot" width="75%"/>
 </div>
-<br><br>
+<br>
 
 Its routing table showed a default gateway of `10.11.12.1`, creating an inconsistent network configuration.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLI.png" alt="App Screenshot" width="75%"/> 
 </div>
-<br><br><br>
+<br>
 
 ### Investigation
 I checked Kali's interface, routes, active NetworkManager connection, and DHCP lease:
@@ -151,7 +152,7 @@ Kali received 10.11.12.4/24 via DHCP. Addressing was now correct, but connectivi
 ## Incident 2: NAT service conflict
 After DHCP was corrected, Kali had `10.11.12.4/24` and a route through `10.11.12.1`, but it still could not reach the gateway or the internet.
 
-### INVESTIGATION
+### Investigation
 I tested the gateway:
 
 Running ip neigh showed the gateway IP in a FAILED state, indicating that Kali could not resolve the gateway's MAC address.
