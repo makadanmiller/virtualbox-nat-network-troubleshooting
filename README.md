@@ -278,18 +278,14 @@ ping -c 4 10.11.12.5
 
 ## Root Cause Analysis
 
-Two configuration issues contributed to the network failure.
+Two configuration issues contributed to the network failure. <br>
 
 **Root Cause 1: DHCP Subnet Mismatch**
-
 The DHCP server's address pool remained configured for `10.0.2.0/24` while the NAT Network used `10.11.12.0/24`.
-
-This resulted in Kali receiving an address incompatible with its intended network.
+This resulted in Kali receiving an address incompatible with its intended network. <br>
 
 **Root Cause 2: VirtualBox DHCP Service Conflict**
-
 The NAT Network could not start because VirtualBox detected an already-running DHCP server.
-
 Stopping the DHCP server through VBoxManage and starting the NAT Network resolved the service conflict.
 
 <!-- _____________________________________________________________________________________________________________________SECURITY CONSIDERATION__________________________________________________________________________________________________________________ -->
