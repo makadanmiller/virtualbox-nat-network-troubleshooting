@@ -28,28 +28,55 @@ The implementation required troubleshooting two related issues: an incorrect DHC
 | Kali assigned IP | 10.11.12.4 |
 
 ## Original Problem
+**First problem: inconsistent configuration**
+- 10.0.2.15 is commonly assigned by VirtualBox's standard NAT mode.
+- 10.11.12.1 is the gateway for the newly configured NAT Network.
+- The Kali machine appears to have retained an address associated with the old network while its routing information references the new network.
+The likely causes are a stale DHCP lease, an old IP configuration, or changes to VirtualBox's adapter that have not fully taken effect.
+<br><br>
 
-Kali Linux received IP address `10.0.2.15/24` despite being connected to a NAT Network configured with the `10.11.12.0/24` subnet.
+**Kali Linux received IP address `10.0.2.15/24` despite being connected to a NAT Network configured with the `10.11.12.0/24` subnet.**
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/OVBNATConf.png" alt="App Screenshot" width="75%"/>
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/VMKaliNAT.png" alt="App Screenshot" width="75%"/>
+</div>
+<br><br>
 
-Its routing table showed a default gateway of `10.11.12.1`, creating an inconsistent network configuration.
+**Its routing table showed a default gateway of `10.11.12.1`, creating an inconsistent network configuration.**
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLI.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br><br><br>
 
-Reconnecting the network interface did not correct the issue.
-
-After correcting the DHCP configuration, a second problem occurred: the NAT gateway was unreachable, preventing internet connectivity.
+**Second problem: the NAT gateway was unreachable, preventing internet connectivity.**
+- Running ip neigh showed the gateway IP in a FAILED state, indicating that Kali could not resolve the gateway's MAC address.
+- Because the VirtualBox NAT gateway was unreachable, no traffic could pass between the VM and the internet.
+- This suggested a problem with the VirtualBox NAT Network service or its configuration on the Windows host.
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLIneigh.png" alt="App Screenshot" width="75%"/> 
+</div>
 
 ## Investigation
 
 ### Phase 1: DHCP Addressing
 
 Inspected Kali Linux using:
-
 ```bash
 ip -4 addr show eth0
 ip route
 nmcli connection show --active
-nmcli -f DHCP4 device show eth0
 ```
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLInmcli.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br>
 
+```bash
+nmcli -f ipv4.method,ipv4.addresses,ipv4.gateway connection show "Wired connection 1"
+```
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/KaliCLInmclif.png" alt="App Screenshot" width="75%"/> 
+</div>
 The NetworkManager connection was configured for automatic IPv4 addressing.
 
 The DHCP lease showed:
@@ -58,7 +85,22 @@ The DHCP lease showed:
 - Client address: `10.0.2.15`
 - Advertised gateway: `10.11.12.1`
 
-Using VBoxManage on the Windows host, I discovered that the DHCP server was configured with a `10.0.2.x` address pool that did not match the NAT Network subnet.
+Using VBoxManage on the Windows host, I found that the DHCP server was configured with a `10.0.2.x` address pool that didn't match the NAT Network subnet.
+```powershell
+& "C:\Program Files\Oracle|VirtualBox\VBoxManage.exe" natnetwork list
+```
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBM.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br>
+
+```powershell
+& "C:\Program Files\Oracle|VirtualBox\VBoxManage.exe" list dhcpservers
+```
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsBMList.png" alt="App Screenshot" width="75%"/> 
+</div>
+<br><br>
 
 ### Phase 2: Gateway Connectivity
 
@@ -70,28 +112,17 @@ I tested the gateway:
 ping -c 4 10.11.12.1
 ip neigh show dev eth0
 ```
-
 The neighbor table reported:
 
 ```text
 10.11.12.1 FAILED
 ```
-
 This indicated that Kali could not resolve the gateway's MAC address.
 
-### Phase 3: VirtualBox Service Investigation
-
-I inspected the NAT and DHCP services using Windows PowerShell and VBoxManage.
-
-Attempting to start the NAT Network produced:
-
-```text
-Cannot start DHCP server because it is already running
-VBOX_E_OBJECT_IN_USE (0x80bb000c)
-Failed to start network
-```
-
-This revealed a separate VirtualBox service startup conflict.
+Verify the NAT process
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBMstop.png" alt="App Screenshot" width="75%"/> 
+</div>
 
 ## Resolution
 
@@ -102,10 +133,26 @@ Updated the DHCP server to use the intended subnet.
 ```powershell
 & "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" dhcpserver modify --network=MakadaNatNet --server-ip=10.11.12.3 --netmask=255.255.255.0 --lower-ip=10.11.12.4 --upper-ip=10.11.12.254 --enable
 ```
-
+```text
+NetworkName:     MakadaNatNet
+Dhcpd IP:        10.11.12.3
+LowerIPAddress:  10.11.12.4
+UpperIPAddress:  10.11.12.254
+NetworkMask:     255.255.255.0
+Enabled:         Yes
+```
+Restart the DHCP server
+```powershell
+& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" dhcpserver restart --network=MakadaNatNet
+```
 After reconnecting the Kali network interface, DHCP assigned the correct IP address:
 
 `10.11.12.4/24`
+
+**Results:**
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Kaliresults.png" alt="App Screenshot" width="75%"/> 
+</div>
 
 ### Fix 2: Resolve the NAT Network Startup Conflict
 
@@ -126,8 +173,16 @@ Verified running VirtualBox networking processes:
 ```powershell
 Get-Process -Name VBoxNetNAT,VBoxNetDHCP -ErrorAction SilentlyContinue
 ```
-
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLI.png" alt="App Screenshot" width="75%"/> 
+</div>
 The NAT and DHCP processes were running following the corrective actions.
+<br><br>
+
+**Results:**
+<div align="left">
+<img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Windowsdhcpserverresults.png" alt="App Screenshot" width="75%"/> 
+</div>
 
 ## Verification
 
