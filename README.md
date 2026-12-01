@@ -176,6 +176,10 @@ Verify the NAT process
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLIBMstop.png" alt="App Screenshot" width="75%"/> 
 </div>
 
+<br>
+
+**Root cause:** VirtualBox reported an already-running DHCP server when the NAT Network was started. The resulting startup failure left the guest without a reachable virtual gateway. <br>
+
 ### Correction
 I stopped the DHCP service associated with the NAT Network, then started the NAT Network:
 ```powershell
@@ -195,11 +199,11 @@ Get-Process -Name VBoxNetNAT,VBoxNetDHCP -ErrorAction SilentlyContinue
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/WindowsCLI.png" alt="App Screenshot" width="75%"/> 
 </div>
 The NAT and DHCP processes were running following the corrective actions.
+
+<br>
 <br>
 
-**Root cause:** VirtualBox reported an already-running DHCP server when the NAT Network was started. The resulting startup failure left the guest without a reachable virtual gateway. <br>
-
-**Results**
+**Results:**
 PowerShell displayed running VBoxNetNAT and VBoxNetDHCP processes. Subsequent tests from Kali confirmed gateway reachability, external connectivity, and DNS resolution.
 <div align="left">
 <img src="https://github.com/makadanmiller/virtualbox-nat-network-troubleshooting/blob/main/Windowsdhcpserverresults.png" alt="App Screenshot" width="75%"/> 
